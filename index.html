@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#fafbfb">
+<title>Mappe · Ausweise</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#fafbfb; --surface:#ffffff; --line:#e7eae9; --line2:#d8dedc;
+    --text:#151b19; --text2:#71807b; --accent:#0e8a6d; --accent-ink:#ffffff;
+    --danger:#d64545; --warn:#b47d16;
+    --radius:20px;
+    --shadow-card:0 2px 4px rgba(15,40,32,.06), 0 14px 34px rgba(15,40,32,.14);
+    --shadow-soft:0 1px 2px rgba(15,40,32,.05), 0 8px 22px rgba(15,40,32,.07);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:'Barlow',system-ui,sans-serif;
+    overscroll-behavior:none;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ---------- App shell ---------- */
+  #app{max-width:480px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;padding:0 18px calc(100px + env(safe-area-inset-bottom))}
+  header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:calc(20px + env(safe-area-inset-top)) 2px 18px;
+  }
+  .wordmark{font-weight:800;font-size:22px;letter-spacing:.14em}
+  .wordmark span{color:var(--accent)}
+  .sub{font-family:'Space Mono',monospace;font-size:10px;color:var(--text2);letter-spacing:.18em;margin-top:3px}
+  .iconbtn{
+    background:var(--surface);border:1px solid var(--line);color:var(--text);
+    width:40px;height:40px;border-radius:13px;display:grid;place-items:center;
+    font-size:17px;cursor:pointer;transition:transform .12s;box-shadow:var(--shadow-soft);
+  }
+  .iconbtn:active{transform:scale(.92)}
+
+  /* ---------- ID cards ---------- */
+  #cards{display:flex;flex-direction:column;gap:16px;padding-top:2px}
+  .doccard{
+    position:relative;border-radius:var(--radius);padding:20px 20px 16px;
+    min-height:140px;cursor:pointer;overflow:hidden;color:#f2fbf8;
+    background:linear-gradient(135deg,#2f9c83,#134f41 78%);
+    border:1px solid rgba(255,255,255,.14);
+    box-shadow:var(--shadow-card);
+    transition:transform .12s;
+    display:flex;flex-direction:column;justify-content:space-between;
+  }
+  .doccard:active{transform:scale(.98)}
+  .doccard::before{ /* guilloché-ish security lines */
+    content:"";position:absolute;inset:0;opacity:.13;pointer-events:none;
+    background:
+      repeating-linear-gradient(105deg,transparent 0 9px,rgba(255,255,255,.55) 9px 9.7px),
+      radial-gradient(ellipse 130% 95% at 88% -25%,rgba(255,255,255,.4),transparent 62%);
+    mask-image:linear-gradient(180deg,rgba(0,0,0,.95),rgba(0,0,0,.22));
+  }
+  .dc-top{display:flex;justify-content:space-between;align-items:flex-start;position:relative;gap:12px}
+  .dc-type{font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.24em;opacity:.8;text-transform:uppercase}
+  .dc-label{font-size:21px;font-weight:700;margin-top:5px;letter-spacing:.01em}
+  .dc-thumb{
+    width:68px;height:46px;border-radius:7px;object-fit:cover;flex:none;
+    border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.25);
+  }
+  .dc-mrz{
+    position:relative;font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.12em;
+    opacity:.72;white-space:nowrap;overflow:hidden;margin-top:16px;
+  }
+  .badge{
+    position:relative;display:inline-block;font-family:'Space Mono',monospace;font-size:9px;letter-spacing:.14em;
+    padding:3px 8px;border-radius:6px;margin-top:9px;width:max-content;
+    background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.3);
+  }
+  .badge.warn{color:#ffe2a3;border-color:#ffe2a377}
+  .badge.expired{color:#ffb3b3;border-color:#ffb3b377}
+
+  #empty{
+    margin-top:12vh;text-align:center;color:var(--text2);
+    display:flex;flex-direction:column;align-items:center;gap:12px;
+  }
+  #empty .big{
+    width:84px;height:56px;border-radius:10px;
+    background:linear-gradient(135deg,#2f9c83,#134f41);
+    box-shadow:var(--shadow-card);opacity:.9;
+  }
+  #empty p{font-size:14px;max-width:250px;line-height:1.55}
+
+  /* ---------- FAB ---------- */
+  #fab{
+    position:fixed;left:50%;transform:translateX(-50%);
+    bottom:calc(24px + env(safe-area-inset-bottom));
+    background:var(--accent);color:var(--accent-ink);border:none;cursor:pointer;
+    height:54px;padding:0 28px;border-radius:27px;
+    font:700 15px 'Barlow',sans-serif;letter-spacing:.04em;
+    box-shadow:0 4px 10px rgba(14,138,109,.25), 0 14px 30px rgba(14,138,109,.3);
+    display:flex;align-items:center;gap:8px;transition:transform .12s;
+  }
+  #fab:active{transform:translateX(-50%) scale(.94)}
+
+  /* ---------- Sheets ---------- */
+  .sheet-back{
+    position:fixed;inset:0;background:rgba(20,30,27,.4);backdrop-filter:blur(3px);
+    opacity:0;pointer-events:none;transition:opacity .2s;z-index:40;
+  }
+  .sheet-back.open{opacity:1;pointer-events:auto}
+  .sheet{
+    position:fixed;left:0;right:0;bottom:0;z-index:41;
+    max-width:480px;margin:0 auto;
+    background:var(--surface);
+    border-radius:24px 24px 0 0;
+    box-shadow:0 -8px 40px rgba(15,40,32,.18);
+    padding:14px 22px calc(26px + env(safe-area-inset-bottom));
+    transform:translateY(105%);transition:transform .26s cubic-bezier(.3,.9,.3,1);
+    max-height:88dvh;overflow-y:auto;
+  }
+  .sheet.open{transform:translateY(0)}
+  .grab{width:38px;height:4px;border-radius:2px;background:var(--line2);margin:0 auto 18px}
+  .sheet h2{font-size:18px;font-weight:700;margin-bottom:14px}
+  label.field{display:block;font-size:11px;color:var(--text2);letter-spacing:.1em;margin:16px 0 7px;text-transform:uppercase;font-weight:700}
+  input[type=text],input[type=date]{
+    width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);
+    border-radius:13px;padding:13px 14px;font:500 15px 'Barlow',sans-serif;outline:none;
+    transition:border-color .15s;
+  }
+  input[type=text]:focus,input[type=date]:focus{border-color:var(--accent)}
+  input:focus-visible,button:focus-visible,[role=button]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .photorow{display:flex;gap:12px}
+  .photoslot{
+    flex:1;aspect-ratio:8/5;border:1.5px dashed var(--line2);border-radius:13px;
+    background:var(--bg);color:var(--text2);cursor:pointer;overflow:hidden;position:relative;
+    display:grid;place-items:center;font:600 12px 'Barlow',sans-serif;transition:border-color .15s;
+  }
+  .photoslot:active{border-color:var(--accent)}
+  .photoslot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .photoslot .tag{position:absolute;bottom:7px;left:9px;font-family:'Space Mono',monospace;font-size:9px;letter-spacing:.15em;
+    background:rgba(20,30,27,.65);padding:2px 7px;border-radius:5px;color:#fff}
+  .btn{
+    width:100%;border:none;border-radius:15px;padding:15px;margin-top:20px;cursor:pointer;
+    font:700 15px 'Barlow',sans-serif;letter-spacing:.03em;transition:transform .12s;
+  }
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:var(--accent);color:var(--accent-ink);box-shadow:0 6px 16px rgba(14,138,109,.28)}
+  .btn.ghost{background:var(--bg);color:var(--text);border:1px solid var(--line);margin-top:10px}
+  .btn.danger{background:transparent;color:var(--danger);border:1px solid #d6454544;margin-top:10px}
+
+  /* ---------- Photo source chooser ---------- */
+  #srcBack{
+    position:fixed;inset:0;background:rgba(20,30,27,.35);z-index:54;
+    opacity:0;pointer-events:none;transition:opacity .18s;
+  }
+  #srcBack.open{opacity:1;pointer-events:auto}
+  #srcSheet{
+    position:fixed;left:0;right:0;bottom:0;z-index:55;max-width:480px;margin:0 auto;
+    background:var(--surface);border-radius:24px 24px 0 0;
+    box-shadow:0 -8px 40px rgba(15,40,32,.2);
+    padding:14px 22px calc(26px + env(safe-area-inset-bottom));
+    transform:translateY(105%);transition:transform .24s cubic-bezier(.3,.9,.3,1);
+  }
+  #srcSheet.open{transform:translateY(0)}
+  .srcopt{
+    display:flex;align-items:center;gap:14px;width:100%;
+    background:var(--bg);border:1px solid var(--line);border-radius:15px;
+    padding:16px;margin-top:10px;cursor:pointer;color:var(--text);
+    font:600 15px 'Barlow',sans-serif;text-align:left;transition:transform .12s;
+  }
+  .srcopt:active{transform:scale(.97)}
+  .srcopt .ic{font-size:20px}
+
+  /* ---------- Viewer ---------- */
+  #viewer{
+    position:fixed;inset:0;background:#0b0d0c;z-index:60;display:none;
+    flex-direction:column;align-items:center;justify-content:center;
+  }
+  #viewer.open{display:flex}
+  #viewer .vtop{
+    position:absolute;top:calc(14px + env(safe-area-inset-top));left:16px;right:16px;
+    display:flex;justify-content:space-between;align-items:center;z-index:2;color:#fff;
+  }
+  #viewer .iconbtn{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.15);color:#fff;box-shadow:none}
+  #vtitle{font:700 15px 'Barlow',sans-serif;letter-spacing:.02em}
+  .flipwrap{width:min(92vw,560px);aspect-ratio:8/5;perspective:1400px;cursor:pointer}
+  .flipinner{width:100%;height:100%;position:relative;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.35,.9,.3,1)}
+  .flipinner.flipped{transform:rotateY(180deg)}
+  .face{
+    position:absolute;inset:0;backface-visibility:hidden;border-radius:14px;overflow:hidden;
+    background:#151716;display:grid;place-items:center;color:#8a938f;font:600 13px 'Barlow',sans-serif;
+    box-shadow:0 20px 60px rgba(0,0,0,.6);
+  }
+  .face img{width:100%;height:100%;object-fit:contain;background:#000}
+  .face.back{transform:rotateY(180deg)}
+  #vhint{position:absolute;bottom:calc(28px + env(safe-area-inset-bottom));font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.2em;color:#8a938f}
+  @media (prefers-reduced-motion:reduce){
+    .flipinner,.sheet,#srcSheet{transition:none}
+  }
+
+  /* ---------- Lock screen ---------- */
+  #lock{
+    position:fixed;inset:0;background:var(--bg);z-index:100;display:none;
+    flex-direction:column;align-items:center;justify-content:center;gap:28px;
+  }
+  #lock.open{display:flex}
+  #lock .wordmark{font-size:26px}
+  .pindots{display:flex;gap:14px;height:14px}
+  .pindots i{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--line2);transition:background .1s}
+  .pindots i.on{background:var(--accent);border-color:var(--accent)}
+  .pad{display:grid;grid-template-columns:repeat(3,72px);gap:14px}
+  .pad button{
+    height:72px;border-radius:50%;border:1px solid var(--line);background:var(--surface);
+    color:var(--text);font:600 22px 'Barlow',sans-serif;cursor:pointer;transition:transform .1s;
+    box-shadow:var(--shadow-soft);
+  }
+  .pad button:active{transform:scale(.9)}
+  #lockmsg{font-size:13px;color:var(--text2);min-height:18px}
+  .shake{animation:shake .35s}
+  @keyframes shake{20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+
+  .storage{margin-top:18px;font-family:'Space Mono',monospace;font-size:10px;color:var(--text2);letter-spacing:.08em}
+  .storagebar{height:5px;border-radius:3px;background:var(--bg);border:1px solid var(--line);margin-top:6px;overflow:hidden}
+  .storagebar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+  .note{font-size:12px;color:var(--text2);line-height:1.6;margin-top:16px}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <header>
+    <div>
+      <div class="wordmark">MAPPE<span>.</span></div>
+      <div class="sub">AUSWEISE · LOKAL GESPEICHERT</div>
+    </div>
+    <button class="iconbtn" id="settingsBtn" aria-label="Einstellungen">⚙</button>
+  </header>
+
+  <div id="cards"></div>
+
+  <div id="empty" hidden>
+    <div class="big"></div>
+    <p>Noch keine Ausweise. Füge deinen ersten mit <b>+ Ausweis hinzufügen</b> hinzu.</p>
+  </div>
+</div>
+
+<button id="fab">+ Ausweis hinzufügen</button>
+
+<!-- Add / Edit sheet -->
+<div class="sheet-back" id="sheetBack"></div>
+<div class="sheet" id="editSheet">
+  <div class="grab"></div>
+  <h2 id="sheetTitle">Ausweis hinzufügen</h2>
+
+  <label class="field" for="labelInput">Bezeichnung</label>
+  <input type="text" id="labelInput" placeholder="z.&nbsp;B. Personalausweis Seth" maxlength="40">
+
+  <label class="field" for="expiryInput">Gültig bis (optional)</label>
+  <input type="date" id="expiryInput">
+
+  <label class="field">Fotos</label>
+  <div class="photorow">
+    <div class="photoslot" id="slotFront" role="button" tabindex="0">Vorderseite<span class="tag">FRONT</span></div>
+    <div class="photoslot" id="slotBack" role="button" tabindex="0">Rückseite<span class="tag">BACK</span></div>
+  </div>
+  <input type="file" id="fileCamera" accept="image/*" capture="environment" hidden>
+  <input type="file" id="fileGallery" accept="image/*" hidden>
+
+  <button class="btn primary" id="saveBtn">Speichern</button>
+  <button class="btn danger" id="deleteBtn" hidden>Ausweis löschen</button>
+</div>
+
+<!-- Photo source chooser -->
+<div id="srcBack"></div>
+<div id="srcSheet">
+  <div class="grab"></div>
+  <h2 id="srcTitle">Foto hinzufügen</h2>
+  <button class="srcopt" id="optCamera"><span class="ic">📷</span> Foto aufnehmen</button>
+  <button class="srcopt" id="optGallery"><span class="ic">🖼️</span> Aus Galerie wählen</button>
+  <button class="srcopt" id="optRemove" hidden><span class="ic">🗑️</span> Foto entfernen</button>
+</div>
+
+<!-- Settings sheet -->
+<div class="sheet" id="settingsSheet">
+  <div class="grab"></div>
+  <h2>Einstellungen</h2>
+  <button class="btn ghost" id="pinBtn">PIN einrichten</button>
+  <div class="storage">
+    SPEICHER <span id="storagePct"></span>
+    <div class="storagebar"><i id="storageFill"></i></div>
+  </div>
+  <p class="note">Alle Fotos bleiben ausschließlich auf diesem Gerät (localStorage) und werden nirgendwohin hochgeladen. Hinweis: Eine Foto-Kopie ersetzt in Deutschland nicht das physische Ausweisdokument – bei offiziellen Kontrollen gilt weiterhin nur das Original.</p>
+  <button class="btn danger" id="wipeBtn">Alle Daten löschen</button>
+</div>
+
+<!-- Fullscreen viewer -->
+<div id="viewer">
+  <div class="vtop">
+    <span id="vtitle"></span>
+    <div style="display:flex;gap:8px">
+      <button class="iconbtn" id="editDocBtn" aria-label="Bearbeiten">✎</button>
+      <button class="iconbtn" id="closeViewer" aria-label="Schließen">✕</button>
+    </div>
+  </div>
+  <div class="flipwrap" id="flipWrap">
+    <div class="flipinner" id="flipInner">
+      <div class="face front"><img id="vFront" alt="Vorderseite"></div>
+      <div class="face back"><img id="vBack" alt="Rückseite"></div>
+    </div>
+  </div>
+  <div id="vhint">TIPPEN ZUM WENDEN</div>
+</div>
+
+<!-- Lock screen -->
+<div id="lock">
+  <div class="wordmark">MAPPE<span>.</span></div>
+  <div class="pindots" id="pinDots"><i></i><i></i><i></i><i></i></div>
+  <div id="lockmsg"></div>
+  <div class="pad" id="pad"></div>
+</div>
+
+<script>
+"use strict";
+/* ================= Data ================= */
+const LS_DOCS = "mappe_docs", LS_PIN = "mappe_pin";
+let docs = load(LS_DOCS, []);
+let editingId = null;                 // null = new doc
+let draft = {front:null, back:null};
+let viewerId = null;
+let pendingSide = null;               // which slot the source chooser is for
+
+function load(k, fb){ try{ return JSON.parse(localStorage.getItem(k)) ?? fb; }catch{ return fb; } }
+function save(){
+  try{ localStorage.setItem(LS_DOCS, JSON.stringify(docs)); return true; }
+  catch(e){ alert("Speicher voll – lösche alte Ausweise oder verwende kleinere Fotos."); return false; }
+}
+const $ = id => document.getElementById(id);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+
+/* ================= Rendering ================= */
+function mrzLine(doc){
+  const name = (doc.label || "AUSWEIS").toUpperCase()
+    .replace(/[ÄÖÜ]/g, m=>({Ä:"AE",Ö:"OE",Ü:"UE"}[m])).replace(/ß/g,"SS")
+    .replace(/[^A-Z0-9]/g,"<");
+  return ("IDD<<" + name + "<".repeat(30)).slice(0, 34);
+}
+function expiryBadge(doc){
+  if(!doc.expiry) return "";
+  const d = new Date(doc.expiry + "T23:59:59"), now = new Date();
+  const days = Math.ceil((d - now) / 864e5);
+  if(days < 0)   return `<span class="badge expired">ABGELAUFEN</span>`;
+  if(days <= 90) return `<span class="badge warn">LÄUFT AB IN ${days} T</span>`;
+  return "";
+}
+function render(){
+  const wrap = $("cards");
+  wrap.innerHTML = "";
+  $("empty").hidden = docs.length > 0;
+  for(const doc of docs){
+    const el = document.createElement("div");
+    el.className = "doccard";
+    el.setAttribute("role","button");
+    el.tabIndex = 0;
+    el.innerHTML = `
+      <div class="dc-top">
+        <div>
+          <div class="dc-type">Ausweis · Bundesrepublik Deutschland</div>
+          <div class="dc-label">${escapeHtml(doc.label || "Ausweis")}</div>
+          ${expiryBadge(doc)}
+        </div>
+        ${doc.front ? `<img class="dc-thumb" src="${doc.front}" alt="">` : ""}
+      </div>
+      <div class="dc-mrz">${mrzLine(doc)}</div>`;
+    el.addEventListener("click", ()=>openViewer(doc.id));
+    el.addEventListener("keydown", e=>{ if(e.key==="Enter") openViewer(doc.id); });
+    wrap.appendChild(el);
+  }
+  renderStorage();
+}
+function escapeHtml(s){ return s.replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function renderStorage(){
+  let used = 0;
+  for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); used += (localStorage.getItem(k)||"").length + k.length; }
+  const pct = Math.min(100, Math.round(used / (5*1024*1024) * 100));
+  $("storagePct").textContent = pct + "% VON ~5 MB";
+  $("storageFill").style.width = pct + "%";
+  $("storageFill").style.background = pct > 85 ? "var(--danger)" : "var(--accent)";
+}
+
+/* ================= Sheets ================= */
+function openSheet(id){ $("sheetBack").classList.add("open"); $(id).classList.add("open"); }
+function closeSheets(){
+  $("sheetBack").classList.remove("open");
+  document.querySelectorAll(".sheet").forEach(s=>s.classList.remove("open"));
+}
+$("sheetBack").addEventListener("click", closeSheets);
+$("settingsBtn").addEventListener("click", ()=>{ renderStorage(); updatePinBtn(); openSheet("settingsSheet"); });
+
+/* ================= Photos ================= */
+function bindSlot(slotId, side){
+  const slot = $(slotId);
+  const open = ()=>openSrcChooser(side);
+  slot.addEventListener("click", open);
+  slot.addEventListener("keydown", e=>{ if(e.key==="Enter") open(); });
+}
+bindSlot("slotFront","front");
+bindSlot("slotBack","back");
+
+function openSrcChooser(side){
+  pendingSide = side;
+  $("srcTitle").textContent = side === "front" ? "Vorderseite hinzufügen" : "Rückseite hinzufügen";
+  $("optRemove").hidden = !draft[side];
+  $("srcBack").classList.add("open");
+  $("srcSheet").classList.add("open");
+}
+function closeSrcChooser(){
+  $("srcBack").classList.remove("open");
+  $("srcSheet").classList.remove("open");
+}
+$("srcBack").addEventListener("click", closeSrcChooser);
+$("optCamera").addEventListener("click", ()=>{ closeSrcChooser(); $("fileCamera").click(); });
+$("optGallery").addEventListener("click", ()=>{ closeSrcChooser(); $("fileGallery").click(); });
+$("optRemove").addEventListener("click", ()=>{
+  draft[pendingSide] = null;
+  paintSlot(pendingSide);
+  closeSrcChooser();
+});
+
+async function handleFile(input){
+  if(!input.files[0] || !pendingSide) return;
+  const side = pendingSide;
+  const slot = side === "front" ? $("slotFront") : $("slotBack");
+  slot.textContent = "…";
+  try{
+    draft[side] = await compress(input.files[0]);
+  }catch(e){
+    alert("Foto konnte nicht geladen werden.");
+  }
+  paintSlot(side);
+  input.value = "";
+}
+$("fileCamera").addEventListener("change", ()=>handleFile($("fileCamera")));
+$("fileGallery").addEventListener("change", ()=>handleFile($("fileGallery")));
+
+function paintSlot(side){
+  const slot = side === "front" ? $("slotFront") : $("slotBack");
+  const tag = side === "front" ? "FRONT" : "BACK";
+  const label = side === "front" ? "Vorderseite" : "Rückseite";
+  slot.innerHTML = draft[side]
+    ? `<img src="${draft[side]}" alt=""><span class="tag">${tag}</span>`
+    : `${label}<span class="tag">${tag}</span>`;
+}
+
+function compress(file){
+  return new Promise((res, rej)=>{
+    const img = new Image();
+    img.onload = ()=>{
+      const MAX = 1280;
+      let {width:w, height:h} = img;
+      if(Math.max(w,h) > MAX){ const s = MAX/Math.max(w,h); w=Math.round(w*s); h=Math.round(h*s); }
+      const c = document.createElement("canvas");
+      c.width=w; c.height=h;
+      c.getContext("2d").drawImage(img,0,0,w,h);
+      URL.revokeObjectURL(img.src);
+      res(c.toDataURL("image/jpeg", .78));
+    };
+    img.onerror = rej;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+/* ================= Add / Edit ================= */
+function openEditor(id){
+  editingId = id;
+  if(id){
+    const d = docs.find(x=>x.id===id);
+    draft = {front:d.front, back:d.back};
+    $("labelInput").value = d.label || "";
+    $("expiryInput").value = d.expiry || "";
+    $("sheetTitle").textContent = "Ausweis bearbeiten";
+    $("deleteBtn").hidden = false;
+  }else{
+    draft = {front:null, back:null};
+    $("labelInput").value = ""; $("expiryInput").value = "";
+    $("sheetTitle").textContent = "Ausweis hinzufügen";
+    $("deleteBtn").hidden = true;
+  }
+  paintSlot("front");
+  paintSlot("back");
+  openSheet("editSheet");
+}
+$("fab").addEventListener("click", ()=>openEditor(null));
+
+$("saveBtn").addEventListener("click", ()=>{
+  if(!draft.front && !draft.back){ alert("Füge mindestens ein Foto hinzu."); return; }
+  const label = $("labelInput").value.trim();
+  const expiry = $("expiryInput").value || null;
+  if(editingId){
+    const d = docs.find(x=>x.id===editingId);
+    Object.assign(d, {label, expiry, front:draft.front, back:draft.back});
+  }else{
+    docs.unshift({id:uid(), label, expiry, front:draft.front, back:draft.back});
+  }
+  if(save()){ closeSheets(); render(); }
+  else if(!editingId){ docs.shift(); }
+});
+
+$("deleteBtn").addEventListener("click", ()=>{
+  if(!confirm("Ausweis wirklich löschen?")) return;
+  docs = docs.filter(d=>d.id!==editingId);
+  save(); closeSheets(); render();
+});
+
+/* ================= Viewer ================= */
+function openViewer(id){
+  const d = docs.find(x=>x.id===id); if(!d) return;
+  viewerId = id;
+  $("vtitle").textContent = d.label || "Ausweis";
+  $("vFront").src = d.front || "";
+  $("vBack").src = d.back || "";
+  $("flipInner").classList.remove("flipped");
+  $("vhint").style.visibility = d.back ? "visible" : "hidden";
+  $("viewer").classList.add("open");
+}
+$("flipWrap").addEventListener("click", ()=>{
+  const d = docs.find(x=>x.id===viewerId);
+  if(d && d.back) $("flipInner").classList.toggle("flipped");
+});
+$("closeViewer").addEventListener("click", ()=>$("viewer").classList.remove("open"));
+$("editDocBtn").addEventListener("click", ()=>{
+  $("viewer").classList.remove("open");
+  openEditor(viewerId);
+});
+
+/* ================= PIN lock ================= */
+async function hashPin(pin){
+  if(crypto.subtle){
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("mappe:"+pin));
+    return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+  }
+  let h = 0; for(const c of "mappe:"+pin){ h = (h*31 + c.charCodeAt(0)) | 0; } return "f"+h;
+}
+let pinBuffer = "", pinMode = "unlock", pinFirst = null;
+
+function buildPad(){
+  const pad = $("pad");
+  pad.innerHTML = "";
+  for(const k of [1,2,3,4,5,6,7,8,9,"",0,"⌫"]){
+    const b = document.createElement("button");
+    b.textContent = k;
+    if(k === "") b.style.visibility = "hidden";
+    b.addEventListener("click", ()=>padPress(k));
+    pad.appendChild(b);
+  }
+}
+function paintDots(){
+  [...$("pinDots").children].forEach((d,i)=>d.classList.toggle("on", i < pinBuffer.length));
+}
+async function padPress(k){
+  if(k === "⌫"){ pinBuffer = pinBuffer.slice(0,-1); paintDots(); return; }
+  if(pinBuffer.length >= 4) return;
+  pinBuffer += k; paintDots();
+  if(pinBuffer.length < 4) return;
+
+  const entered = pinBuffer;
+  if(pinMode === "unlock"){
+    if(await hashPin(entered) === localStorage.getItem(LS_PIN)){
+      $("lock").classList.remove("open");
+    }else{ failPin("Falsche PIN"); }
+  }
+  else if(pinMode === "set1"){
+    pinFirst = entered; pinMode = "set2"; pinBuffer = "";
+    $("lockmsg").textContent = "PIN wiederholen"; paintDots();
+  }
+  else if(pinMode === "set2"){
+    if(entered === pinFirst){
+      localStorage.setItem(LS_PIN, await hashPin(entered));
+      $("lock").classList.remove("open");
+      updatePinBtn();
+    }else{
+      pinMode = "set1"; failPin("Stimmt nicht überein – neu eingeben");
+    }
+  }
+}
+function failPin(msg){
+  $("lockmsg").textContent = msg;
+  $("pinDots").classList.add("shake");
+  setTimeout(()=>$("pinDots").classList.remove("shake"), 380);
+  pinBuffer = ""; paintDots();
+}
+function openLock(mode, msg){
+  pinMode = mode; pinBuffer = ""; pinFirst = null;
+  $("lockmsg").textContent = msg; paintDots();
+  $("lock").classList.add("open");
+}
+function updatePinBtn(){
+  $("pinBtn").textContent = localStorage.getItem(LS_PIN) ? "PIN entfernen" : "PIN einrichten";
+}
+$("pinBtn").addEventListener("click", ()=>{
+  if(localStorage.getItem(LS_PIN)){
+    if(confirm("PIN entfernen?")){ localStorage.removeItem(LS_PIN); updatePinBtn(); }
+  }else{
+    closeSheets();
+    openLock("set1", "Neue 4-stellige PIN wählen");
+  }
+});
+$("wipeBtn").addEventListener("click", ()=>{
+  if(!confirm("Wirklich ALLE Ausweise und Einstellungen löschen?")) return;
+  localStorage.removeItem(LS_DOCS); localStorage.removeItem(LS_PIN);
+  docs = []; closeSheets(); render();
+});
+
+/* ================= Init ================= */
+buildPad();
+render();
+if(localStorage.getItem(LS_PIN)) openLock("unlock", "PIN eingeben");
+document.addEventListener("visibilitychange", ()=>{
+  if(document.visibilityState === "hidden" && localStorage.getItem(LS_PIN)){
+    $("viewer").classList.remove("open");
+    closeSrcChooser();
+    openLock("unlock", "PIN eingeben");
+  }
+});
+</script>
+</body>
+</html>
